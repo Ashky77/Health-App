@@ -1,0 +1,229 @@
+import React, { useState } from 'react';
+import { StyleSheet, Text, View, Image, Dimensions, FlatList, TouchableOpacity, ScrollView } from 'react-native';
+import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Animated, { useSharedValue, useAnimatedStyle, withSpring, FadeIn, FadeOut, BounceIn } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import { COLORS } from '../theme/theme';
+
+const { width, height } = Dimensions.get('window');
+
+// --- 📊 UPDATED MOCK DATA: Habits, Sports, Recipes, Gym ---
+const REELS_DATA = [
+  { 
+    id: '1', 
+    title: 'High-Protein Meal Prep: Ginger Steamed Chicken', 
+    author: '@fit_chef_daily', 
+    image: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?auto=format&fit=crop&w=800&q=80', 
+    likes: '88k', comments: '1.2k', saves: '24k', 
+    type: 'recipe',
+    badgeText: 'View Recipe',
+    details: {
+      header: 'Macros: 450 kcal | 45g Protein',
+      body: '• 200g Chicken Breast\n• 1 tbsp Minced Ginger\n• 1 cup Broccoli\n• 1/2 cup Quinoa\nSteam for 15 mins for maximum nutrient retention.'
+    }
+  },
+  { 
+    id: '2', 
+    title: 'Perfect Form: Romanian Deadlifts (RDLs)', 
+    author: '@coach_marcus', 
+    image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=800&q=80', 
+    likes: '142k', comments: '3.1k', saves: '45k', 
+    type: 'workout',
+    badgeText: 'View Workout',
+    details: {
+      header: 'Target: Hamstrings & Glutes',
+      body: 'Sets: 4\nReps: 8-10\nTip: Push your hips back as if closing a door behind you. Keep the bar glued to your legs to protect your lower back.'
+    }
+  },
+  { 
+    id: '3', 
+    title: 'Scenic Routes: Cycling UBC Campus to Kits Beach', 
+    author: '@active_commuter', 
+    image: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=800&q=80', 
+    likes: '45k', comments: '890', saves: '12k', 
+    type: 'route',
+    badgeText: 'View Route Map',
+    details: {
+      header: 'Distance: 8.5 km | Elevation: 65m',
+      body: 'A beautiful, protected bike lane route perfect for morning active commuting. Watch out for pedestrians near the beach paths!'
+    }
+  },
+  { 
+    id: '4', 
+    title: 'Bouldering 101: Mastering the Heel Hook', 
+    author: '@climb_beta', 
+    image: 'https://images.unsplash.com/photo-1522163182402-834f871fd851?auto=format&fit=crop&w=800&q=80', 
+    likes: '67k', comments: '420', saves: '8.5k', 
+    type: 'tutorial',
+    badgeText: 'Climbing Tips',
+    details: {
+      header: 'Technique Breakdown',
+      body: 'Engage your hamstring and pull with your heel, not just your calf. Keep your toe pointed down to lock the hook in place on the hold.'
+    }
+  },
+];
+
+// --- 🧩 REEL ITEM COMPONENT ---
+const ReelItem = ({ item }) => {
+  const [liked, setLiked] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+
+  const heartScale = useSharedValue(1);
+  const saveScale = useSharedValue(1);
+
+  const handleLike = () => {
+    const isLiking = !liked;
+    setLiked(isLiking);
+    Haptics.impactAsync(isLiking ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light);
+    heartScale.value = withSpring(isLiking ? 1.4 : 1, { damping: 10, stiffness: 200 }, () => {
+      heartScale.value = withSpring(1);
+    });
+  };
+
+  const handleSave = () => {
+    const isSaving = !saved;
+    setSaved(isSaving);
+    Haptics.selectionAsync();
+    saveScale.value = withSpring(isSaving ? 1.3 : 1, { damping: 10, stiffness: 200 }, () => {
+      saveScale.value = withSpring(1);
+    });
+  };
+
+  const toggleDetails = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setShowDetails(!showDetails);
+  };
+
+  const getIconForType = (type) => {
+    switch(type) {
+      case 'recipe': return 'silverware-fork-knife';
+      case 'workout': return 'dumbbell';
+      case 'route': return 'map-marker-path';
+      case 'tutorial': return 'lightbulb-on';
+      default: return 'information';
+    }
+  };
+
+  const heartAnimatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: heartScale.value }] }));
+  const saveAnimatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: saveScale.value }] }));
+
+  return (
+    <View style={styles.reelContainer}>
+      <Image source={{ uri: item.image }} style={styles.reelImage} />
+      <View style={styles.reelOverlay} />
+      
+      {/* Bottom Content Area */}
+      <View style={styles.reelContent}>
+        <Text style={styles.reelAuthor}>{item.author}</Text>
+        <Text style={styles.reelTitle}>{item.title}</Text>
+        
+        {/* Habit Building CTA */}
+        <TouchableOpacity style={styles.habitBtn} onPress={() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)}>
+          <Feather name="plus" size={16} color={COLORS.background} />
+          <Text style={styles.habitBtnText}>Save to My Habits</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Right Action Bar */}
+      <View style={styles.actionBar}>
+        <TouchableOpacity style={styles.actionButton} onPress={handleLike}>
+          <Animated.View style={heartAnimatedStyle}>
+            <Ionicons name={liked ? "heart" : "heart-outline"} size={36} color={liked ? COLORS.alert : COLORS.text} />
+          </Animated.View>
+          <Text style={styles.actionText}>{item.likes}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.actionButton} onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}>
+          <Ionicons name="chatbubble-ellipses-outline" size={32} color={COLORS.text} />
+          <Text style={styles.actionText}>{item.comments}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.actionButton} onPress={handleSave}>
+          <Animated.View style={saveAnimatedStyle}>
+            <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={32} color={saved ? COLORS.primary : COLORS.text} />
+          </Animated.View>
+          <Text style={styles.actionText}>{item.saves}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.actionButton} onPress={() => Haptics.selectionAsync()}>
+          <Ionicons name="arrow-redo-outline" size={34} color={COLORS.text} />
+          <Text style={styles.actionText}>Share</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Dynamic Details Badge */}
+      <Animated.View entering={BounceIn.delay(600)} style={styles.detailsBadgeWrapper}>
+        <TouchableOpacity style={styles.detailsBadge} onPress={toggleDetails}>
+          <MaterialCommunityIcons name={getIconForType(item.type)} size={18} color={COLORS.background} />
+          <Text style={styles.detailsBadgeText}>{item.badgeText}</Text>
+        </TouchableOpacity>
+      </Animated.View>
+
+      {/* Expandable Details Panel */}
+      {showDetails && (
+        <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.detailsRevealPanel}>
+          <View style={styles.detailsHeaderRow}>
+            <View style={{flexDirection: 'row', alignItems: 'center'}}>
+              <MaterialCommunityIcons name={getIconForType(item.type)} size={20} color={COLORS.primary} />
+              <Text style={styles.detailsTitle}> Quick View</Text>
+            </View>
+            <TouchableOpacity onPress={toggleDetails} style={{padding: 4}}>
+              <Ionicons name="close-circle" size={24} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.detailsSubHeader}>{item.details.header}</Text>
+          <Text style={styles.detailsBody}>{item.details.body}</Text>
+        </Animated.View>
+      )}
+    </View>
+  );
+};
+
+// --- 🚀 MAIN SCREEN EXPORT ---
+export default function ReelsScreen() {
+  return (
+    <View style={styles.container}>
+      <FlatList 
+        data={REELS_DATA} 
+        keyExtractor={item => item.id} 
+        pagingEnabled 
+        showsVerticalScrollIndicator={false}
+        snapToInterval={height}
+        snapToAlignment="start"
+        decelerationRate="fast"
+        renderItem={({ item }) => <ReelItem item={item} />}
+      />
+    </View>
+  );
+}
+
+// --- 💅 STYLESHEET ---
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  
+  reelContainer: { width, height: height }, 
+  reelImage: { width: '100%', height: '100%', position: 'absolute' },
+  reelOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.35)' }, 
+  
+  reelContent: { position: 'absolute', bottom: 130, left: 20, width: '75%' },
+  reelAuthor: { color: COLORS.primary, fontSize: 16, fontWeight: '800', marginBottom: 8, textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 4 },
+  reelTitle: { color: COLORS.text, fontSize: 26, fontWeight: '800', lineHeight: 34, textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 4 },
+  
+  habitBtn: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.text, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 100, alignSelf: 'flex-start', marginTop: 16 },
+  habitBtnText: { color: COLORS.background, fontWeight: '800', fontSize: 14, marginLeft: 6 },
+
+  actionBar: { position: 'absolute', bottom: 130, right: 16, alignItems: 'center' },
+  actionButton: { alignItems: 'center', marginBottom: 24 },
+  actionText: { color: COLORS.text, fontSize: 13, fontWeight: '800', marginTop: 6, textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: {width: 0, height: 1}, textShadowRadius: 4 },
+
+  detailsBadgeWrapper: { position: 'absolute', top: 60, right: 20 },
+  detailsBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.text, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 100, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 5 },
+  detailsBadgeText: { color: COLORS.background, fontWeight: '800', fontSize: 14, marginLeft: 6 },
+
+  detailsRevealPanel: { position: 'absolute', top: 120, left: 20, right: 20, backgroundColor: 'rgba(24, 24, 27, 0.95)', padding: 24, borderRadius: 24, borderWidth: 1, borderColor: 'rgba(0, 255, 163, 0.3)' },
+  detailsHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  detailsTitle: { color: COLORS.primary, fontSize: 16, fontWeight: '800' },
+  detailsSubHeader: { color: COLORS.text, fontSize: 16, fontWeight: '700', marginBottom: 8 },
+  detailsBody: { color: COLORS.textMuted, fontSize: 14, lineHeight: 22, fontWeight: '500' },
+});

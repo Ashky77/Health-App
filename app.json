@@ -1,0 +1,58 @@
+export const MOCK_USER = {
+  name: "Alex", score: 92, steps: "8,432", distance: "6.2 km", rank: "Top 15%",
+  avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&q=80",
+};
+
+export const NEARBY_FACILITY = {
+  name: "Pacific Spirit Regional Park", type: "Ecology & Nature Trail", distance: "0.8 km", rating: 4.8,
+  image: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=800&q=80",
+  description: "A sprawling coastal forest network perfect for active commuting, canopy observation, and studying local flora.",
+  reviews: [
+    { id: '1', user: 'Dr. Silva', comment: 'Excellent biodiversity. Great place to clear your head after lab work.', rating: 5 },
+    { id: '2', user: 'Jamie', comment: 'Trails are well-maintained. Perfect for a quick 5k run.', rating: 4 },
+  ]
+};
+
+export const FRIENDS_DATA = [
+  { id: '1', name: 'Sarah L.', score: 95, status: 'active', activity: 'Cycling', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80' },
+  { id: '2', name: 'Mike T.', score: 78, status: 'active', activity: 'Resting', avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=150&q=80' },
+  { id: '3', name: 'Emma W.', score: '--', status: 'sick', symptom: 'Fever & Chills', avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=150&q=80' },
+];
+
+export const REELS_DATA = [
+  { id: '1', title: 'Mapping Urban Active Transit Routes', author: '@eco_city', image: 'https://images.unsplash.com/photo-1519046904884-53103b34b206?auto=format&fit=crop&w=800&q=80', likes: '12.4k', comments: '342', saves: '1.2k' },
+  { id: '2', title: 'Daily Vocal Warmups for Throat Health', author: '@vocal_wellness', image: 'https://images.unsplash.com/photo-1516280440502-628d0520658e?auto=format&fit=crop&w=800&q=80', likes: '8.1k', comments: '156', saves: '890' },
+  { id: '3', title: 'The Science of NMN & Cellular Aging', author: '@neuro_daily', image: 'https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&q=80', likes: '45.2k', comments: '1.2k', saves: '5.4k' },
+];
+
+// --- NEW DATA FOR DASHBOARD UPGRADE ---
+
+export const MOCK_WEEK = [
+  { day: 'Mon', status: 'healthy' }, // healthy = green
+  { day: 'Tue', status: 'healthy' },
+  { day: 'Wed', status: 'normal' },  // normal = gray
+  { day: 'Thu', status: 'healthy' },
+  { day: 'Fri', status: 'missed' },  // missed = hollow
+  { day: 'Sat', status: 'healthy' },
+  { day: 'Sun', status: 'today' },   // today = active ring
+];
+
+export const MOCK_VITALS = {
+  heartRate: { avg: 68, high: 142, low: 54 },
+  sleep: { 
+    time: "7h 20m", 
+    score: 85, 
+    rank: "Top 20%", 
+    aiAdvice: "Your REM sleep was slightly low. Try putting your phone away 45 minutes before bed to improve deep recovery." 
+  },
+  calories: { consumed: 1850, goal: 2500 }
+};
+
+export const MOCK_AI_FOOD = {
+  // Classic Wonton Noodle Soup
+  image: "https://images.unsplash.com/photo-1547558661-827df2f58985?auto=format&fit=crop&w=800&q=80",
+  name: "Wonton Noodle Soup",
+  confidence: "96%",
+  calories: 420,
+  macros: "Protein: 22g • Carbs: 55g • Fat: 12g"
+};

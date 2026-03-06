@@ -1,0 +1,236 @@
+import React, { useState } from 'react';
+import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image, FlatList } from 'react-native';
+import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Animated, { FadeInDown, FadeInRight, BounceIn, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import { COLORS } from '../theme/theme';
+
+// --- 📊 LOCAL MOCK DATA FOR SOCIAL SCREEN ---
+const MOCK_SOCIAL_DATA = {
+  myTokens: 1450,
+  chats: [
+    { id: '1', type: 'dm', name: 'Sarah L.', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80', isOnline: true, activity: 'Cycling 🚴‍♀️', lastMessage: 'Sent you 50 tokens! Keep it up!', streak: 14, status: 'active' },
+    { id: '2', type: 'group', name: 'Eco-Runners', avatar: 'https://images.unsplash.com/photo-1529156069898-49953e39b3ac?auto=format&fit=crop&w=150&q=80', isOnline: true, activity: '4 Active Now', lastMessage: 'Are we hitting Pacific Spirit Trail today?', streak: 0, status: 'active' },
+    { id: '3', type: 'dm', name: 'Emma W.', avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=150&q=80', isOnline: false, activity: 'Resting 🛏️', lastMessage: 'Thanks for checking in on me ❤️', streak: 6, status: 'sick', symptom: 'Fever & Chills' },
+    { id: '4', type: 'dm', name: 'Mike T.', avatar: 'https://images.unsplash.com/photo-1599566150163-29194dcaad36?auto=format&fit=crop&w=150&q=80', isOnline: true, activity: 'Gym 🏋️‍♂️', lastMessage: 'Almost beat your step count today!', streak: 3, status: 'active' },
+  ]
+};
+
+// --- 🧩 COMPONENTS ---
+
+const ActionAvatar = ({ item, delay }) => {
+  const [interacted, setInteracted] = useState(false);
+  const scale = useSharedValue(1);
+
+  const handleInteraction = () => {
+    if (interacted) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setInteracted(true);
+    
+    scale.value = withSpring(1.2, { damping: 10 }, () => {
+      scale.value = withSpring(1);
+    });
+  };
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+
+  return (
+    <Animated.View entering={FadeInRight.delay(delay).springify()} style={styles.streakItem}>
+      <View style={styles.avatarContainer}>
+        <Image source={{ uri: item.avatar }} style={[styles.streakAvatar, item.status === 'sick' && styles.avatarSick]} />
+        {item.isOnline && <View style={styles.onlineDot} />}
+      </View>
+      
+      <Text style={styles.streakName} numberOfLines={1}>{item.name.split(' ')[0]}</Text>
+      
+      {item.status === 'sick' ? (
+        <TouchableOpacity onPress={handleInteraction} style={[styles.actionBadge, interacted && styles.actionBadgeSick]}>
+           <Animated.View style={animatedStyle}>
+             <Ionicons name="heart" size={14} color={interacted ? COLORS.background : COLORS.alert} />
+           </Animated.View>
+           <Text style={[styles.actionBadgeText, {color: interacted ? COLORS.background : COLORS.alert}]}>
+             {interacted ? 'Sent' : 'Love'}
+           </Text>
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity onPress={handleInteraction} style={[styles.actionBadge, interacted && styles.actionBadgeActive]}>
+           <Animated.View style={animatedStyle}>
+             <MaterialCommunityIcons name="lightning-bolt" size={16} color={interacted ? COLORS.background : COLORS.gold} />
+           </Animated.View>
+           <Text style={[styles.actionBadgeText, {color: interacted ? COLORS.background : COLORS.gold}]}>
+             {interacted ? 'Sent' : '+10'}
+           </Text>
+        </TouchableOpacity>
+      )}
+    </Animated.View>
+  );
+};
+
+const ChatRow = ({ item, index }) => {
+  return (
+    <Animated.View entering={FadeInDown.delay(index * 100).springify()} style={styles.chatRow}>
+      <View style={styles.chatAvatarContainer}>
+        <Image source={{ uri: item.avatar }} style={styles.chatAvatar} />
+        {item.type === 'group' && (
+          <View style={styles.groupBadge}>
+            <Feather name="users" size={10} color={COLORS.background} />
+          </View>
+        )}
+      </View>
+      
+      <View style={styles.chatInfo}>
+        <View style={styles.chatHeader}>
+          <Text style={styles.chatName}>{item.name}</Text>
+          {item.streak > 0 && (
+            <View style={styles.streakBadge}>
+              <Text style={styles.streakText}>{item.streak}</Text>
+              <MaterialCommunityIcons name="fire" size={14} color="#FF8A00" />
+            </View>
+          )}
+        </View>
+        
+        {item.status === 'sick' ? (
+          <Text style={styles.sickStatusText}>😷 Unwell: {item.symptom}</Text>
+        ) : (
+          <Text style={styles.activityText}>{item.activity}</Text>
+        )}
+        
+        <Text style={styles.lastMessage} numberOfLines={1}>{item.lastMessage}</Text>
+      </View>
+      
+      <TouchableOpacity 
+        style={styles.chatArrow}
+        onPress={() => Haptics.selectionAsync()}
+      >
+        <Feather name="chevron-right" size={20} color={COLORS.textMuted} />
+      </TouchableOpacity>
+    </Animated.View>
+  );
+};
+
+// --- 🚀 MAIN SCREEN EXPORT ---
+export default function SocialScreen() {
+  const [activeFilter, setActiveFilter] = useState('All');
+  const dmsOnly = MOCK_SOCIAL_DATA.chats.filter(c => c.type === 'dm');
+
+  return (
+    <View style={styles.container}>
+      {/* Header & Token Wallet */}
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Community</Text>
+        <TouchableOpacity style={styles.tokenWallet} onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}>
+          <MaterialCommunityIcons name="lightning-bolt-circle" size={24} color={COLORS.gold} />
+          <Text style={styles.tokenText}>{MOCK_SOCIAL_DATA.myTokens}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        
+        {/* Horizontal Action Row (Send Tokens/Love) */}
+        <Animated.View entering={FadeInDown.springify()}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Boost Your Circle</Text>
+            <Text style={styles.sectionSubTitle}>Earned tokens reset at midnight</Text>
+          </View>
+          
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
+            {dmsOnly.map((friend, index) => (
+              <ActionAvatar key={friend.id} item={friend} delay={index * 100} />
+            ))}
+          </ScrollView>
+        </Animated.View>
+
+        {/* Chat Filters */}
+        <View style={styles.filterRow}>
+          {['All', 'Direct', 'Groups'].map((f) => (
+            <TouchableOpacity 
+              key={f} 
+              style={[styles.filterBtn, activeFilter === f && styles.filterBtnActive]}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setActiveFilter(f);
+              }}
+            >
+              <Text style={[styles.filterText, activeFilter === f && styles.filterTextActive]}>{f}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Chat List */}
+        <View style={styles.chatListContainer}>
+          {MOCK_SOCIAL_DATA.chats
+            .filter(c => activeFilter === 'All' ? true : activeFilter === 'Direct' ? c.type === 'dm' : c.type === 'group')
+            .map((chat, index) => (
+            <ChatRow key={chat.id} item={chat} index={index} />
+          ))}
+        </View>
+        
+        <View style={{ height: 120 }} />
+      </ScrollView>
+
+      {/* Floating Action Button for New Chat */}
+      <Animated.View entering={BounceIn.delay(500)} style={styles.fab}>
+        <TouchableOpacity style={styles.fabButton} onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium)}>
+          <Feather name="edit-2" size={24} color={COLORS.background} />
+        </TouchableOpacity>
+      </Animated.View>
+    </View>
+  );
+}
+
+// --- 💅 STYLESHEET ---
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 60, paddingBottom: 16 },
+  headerTitle: { fontSize: 32, fontWeight: '800', color: COLORS.text },
+  tokenWallet: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(251, 191, 36, 0.15)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 100, borderWidth: 1, borderColor: 'rgba(251, 191, 36, 0.3)' },
+  tokenText: { color: COLORS.gold, fontSize: 16, fontWeight: '800', marginLeft: 6 },
+  
+  scrollContent: { paddingHorizontal: 24 },
+  sectionHeaderRow: { marginBottom: 16, marginTop: 12 },
+  sectionTitle: { fontSize: 20, fontWeight: '700', color: COLORS.text },
+  sectionSubTitle: { fontSize: 13, color: COLORS.textMuted, marginTop: 4 },
+
+  // Horizontal Action List
+  horizontalList: { paddingBottom: 24, gap: 16 },
+  streakItem: { alignItems: 'center', width: 80 },
+  avatarContainer: { position: 'relative', marginBottom: 8 },
+  streakAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: COLORS.surfaceLight },
+  avatarSick: { borderWidth: 2, borderColor: COLORS.alert, opacity: 0.8 },
+  onlineDot: { position: 'absolute', bottom: 2, right: 2, width: 16, height: 16, borderRadius: 8, backgroundColor: COLORS.primary, borderWidth: 3, borderColor: COLORS.background },
+  streakName: { color: COLORS.text, fontSize: 13, fontWeight: '600', marginBottom: 8 },
+  
+  actionBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.surface, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 100, borderWidth: 1, borderColor: COLORS.surfaceLight },
+  actionBadgeActive: { backgroundColor: COLORS.gold, borderColor: COLORS.gold },
+  actionBadgeSick: { backgroundColor: COLORS.alert, borderColor: COLORS.alert },
+  actionBadgeText: { fontSize: 12, fontWeight: '700', marginLeft: 4 },
+
+  // Filters
+  filterRow: { flexDirection: 'row', gap: 12, marginBottom: 20 },
+  filterBtn: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 100, backgroundColor: COLORS.surface },
+  filterBtnActive: { backgroundColor: COLORS.text },
+  filterText: { color: COLORS.textMuted, fontWeight: '600', fontSize: 14 },
+  filterTextActive: { color: COLORS.background, fontWeight: '800' },
+
+  // Chat List
+  chatListContainer: { gap: 16 },
+  chatRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.surface, padding: 16, borderRadius: 20 },
+  chatAvatarContainer: { position: 'relative', marginRight: 16 },
+  chatAvatar: { width: 56, height: 56, borderRadius: 28 },
+  groupBadge: { position: 'absolute', bottom: -4, right: -4, backgroundColor: COLORS.tertiary, width: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: COLORS.surface },
+  
+  chatInfo: { flex: 1 },
+  chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  chatName: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
+  streakBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255, 138, 0, 0.1)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 100 },
+  streakText: { color: '#FF8A00', fontSize: 12, fontWeight: '800', marginRight: 2 },
+  
+  activityText: { color: COLORS.primary, fontSize: 13, fontWeight: '600', marginBottom: 4 },
+  sickStatusText: { color: COLORS.alert, fontSize: 13, fontWeight: '600', marginBottom: 4 },
+  lastMessage: { color: COLORS.textMuted, fontSize: 14, lineHeight: 20 },
+  chatArrow: { paddingLeft: 12 },
+
+  // FAB
+  fab: { position: 'absolute', bottom: 120, right: 24, zIndex: 10 },
+  fabButton: { width: 60, height: 60, borderRadius: 30, backgroundColor: COLORS.primary, justifyContent: 'center', alignItems: 'center', shadowColor: COLORS.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 5 },
+});

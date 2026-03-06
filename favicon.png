@@ -1,0 +1,301 @@
+import React, { useState, useEffect } from 'react';
+import { StyleSheet, Text, View, TouchableOpacity, ScrollView, Dimensions, Switch } from 'react-native';
+import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import Animated, { FadeIn, FadeOut, FadeInRight, FadeOutLeft, SlideInDown, useSharedValue, useAnimatedStyle, withRepeat, withTiming, Easing } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import { COLORS } from '../theme/theme';
+
+const { width } = Dimensions.get('window');
+
+// --- 📊 ADVANCED TRIAGE MATRIX ---
+// Weights correspond to: [Flu, Covid, Cold, Strep, Gastro, Allergies, Burnout]
+const ILLNESS_PROFILES = {
+  Flu: { name: 'Influenza (The Flu)', level: 'DOCTOR', icon: 'thermometer', color: '#F59E0B', desc: 'High likelihood of the flu. Rest, hydrate, and consult a doctor if your fever persists over 48 hours.' },
+  Covid: { name: 'Suspected Viral Infection (COVID-19)', level: 'DOCTOR', icon: 'virus', color: '#F59E0B', desc: 'Your symptoms align with respiratory viruses like COVID-19. Please take a rapid test and isolate to protect your community.' },
+  Cold: { name: 'Common Cold (URI)', level: 'REST', icon: 'weather-pouring', color: COLORS.tertiary, desc: 'Looks like a standard cold. Grab some tea, sleep it off, and you should feel better in a few days.' },
+  Strep: { name: 'Possible Strep Throat', level: 'DOCTOR', icon: 'account-voice', color: '#F59E0B', desc: 'Severe throat pain without a cough often indicates a bacterial infection like strep. You may need a quick swab and antibiotics from a clinic.' },
+  Gastro: { name: 'Gastroenteritis (Stomach Bug)', level: 'REST', icon: 'stomach', color: COLORS.secondary, desc: 'Likely food poisoning or a stomach bug. Stick to clear fluids and the BRAT diet. Seek care immediately if you cannot keep water down.' },
+  Allergies: { name: 'Seasonal Allergies', level: 'REST', icon: 'flower-pollen', color: COLORS.primary, desc: 'No fever and itchy eyes point strictly to environmental allergies. Try an over-the-counter antihistamine.' },
+  Burnout: { name: 'Physical Burnout / Exhaustion', level: 'REST', icon: 'battery-10', color: COLORS.textMuted, desc: 'You might not be "sick", but your body is telling you to slow down. Prioritize sleep and active recovery today.' },
+  Unknown: { name: 'Inconclusive Symptoms', level: 'REST', icon: 'help-circle', color: COLORS.textMuted, desc: 'Your symptoms are mild or mixed. Monitor how you feel, stay hydrated, and retake this triage if things worsen.' }
+};
+
+const QUESTIONS = [
+  { id: 'emerg', text: "CRITICAL: Are you experiencing severe chest pain, extreme shortness of breath, or sudden severe weakness?", isCritical: true },
+  { id: 'fever', text: "Do you have a high fever (above 38.5°C/101°F) accompanied by sudden, severe body aches or chills?", weights: { Flu: 3, Covid: 2, Cold: 0, Strep: 1, Gastro: 0, Allergies: -2, Burnout: -1 } },
+  { id: 'throat', text: "Do you have a persistent cough or a noticeably painful, scratchy throat?", weights: { Flu: 1, Covid: 2, Cold: 3, Strep: 3, Gastro: -1, Allergies: 1, Burnout: 0 } },
+  { id: 'stomach', text: "Have you experienced sudden nausea, vomiting, or severe stomach cramps today?", weights: { Flu: 0, Covid: 0, Cold: -1, Strep: -1, Gastro: 4, Allergies: -2, Burnout: 0 } },
+  { id: 'smell', text: "Have you recently experienced a sudden loss of taste or smell?", weights: { Flu: 0, Covid: 4, Cold: 0, Strep: 0, Gastro: 0, Allergies: 0, Burnout: 0 } },
+  { id: 'eyes', text: "Are your eyes itchy and watering, accompanied by frequent sneezing but absolutely NO fever?", weights: { Flu: -2, Covid: -1, Cold: 1, Strep: -2, Gastro: -2, Allergies: 4, Burnout: 0 } },
+  { id: 'fatigue', text: "Have you been feeling unusually exhausted, physically drained, or having tension headaches without other sick symptoms?", weights: { Flu: 0, Covid: 0, Cold: 0, Strep: 0, Gastro: 0, Allergies: 0, Burnout: 3 } }
+];
+
+// Multipliers for the Akinator-style answers
+const OPTIONS = [
+  { label: 'Yes', multiplier: 1, color: COLORS.primary },
+  { label: 'Probably', multiplier: 0.5, color: COLORS.tertiary },
+  { label: 'Don\'t know', multiplier: 0, color: COLORS.textMuted },
+  { label: 'Probably not', multiplier: -0.5, color: '#F59E0B' },
+  { label: 'No', multiplier: -1, color: COLORS.alert }
+];
+
+// --- 🧩 COMPONENTS ---
+const PulseRing = () => {
+  const scale = useSharedValue(0.8);
+  const opacity = useSharedValue(0.8);
+
+  useEffect(() => {
+    scale.value = withRepeat(withTiming(1.5, { duration: 1500, easing: Easing.out(Easing.ease) }), -1, false);
+    opacity.value = withRepeat(withTiming(0, { duration: 1500, easing: Easing.out(Easing.ease) }), -1, false);
+  }, []);
+
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }], opacity: opacity.value }));
+  return <Animated.View style={[styles.pulseRing, animatedStyle]} />;
+};
+
+// --- 🚀 MAIN SCREEN EXPORT ---
+export default function ClinicScreen() {
+  const [step, setStep] = useState('intro'); // 'intro', 'questions', 'analyzing', 'result'
+  const [currentQIndex, setCurrentQIndex] = useState(0);
+  const [isEmergency, setIsEmergency] = useState(false);
+  const [shareToFriends, setShareToFriends] = useState(true);
+  
+  // State to hold running tally of scores
+  const [scores, setScores] = useState({ Flu: 0, Covid: 0, Cold: 0, Strep: 0, Gastro: 0, Allergies: 0, Burnout: 0 });
+  const [finalDiagnosis, setFinalDiagnosis] = useState(null);
+
+  const startTriage = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setStep('questions');
+    setCurrentQIndex(0);
+    setIsEmergency(false);
+    setScores({ Flu: 0, Covid: 0, Cold: 0, Strep: 0, Gastro: 0, Allergies: 0, Burnout: 0 });
+  };
+
+  const handleAnswer = (option) => {
+    Haptics.selectionAsync();
+    const currentQ = QUESTIONS[currentQIndex];
+    
+    // 1. Check Emergency Bypass
+    if (currentQ.isCritical && option.multiplier > 0) {
+      setIsEmergency(true);
+      processResults(true);
+      return;
+    }
+
+    // 2. Apply weighted matrix
+    if (!currentQ.isCritical) {
+      setScores(prevScores => {
+        const newScores = { ...prevScores };
+        Object.keys(currentQ.weights).forEach(illness => {
+          newScores[illness] += (currentQ.weights[illness] * option.multiplier);
+        });
+        return newScores;
+      });
+    }
+
+    // 3. Move to next question or finish
+    if (currentQIndex < QUESTIONS.length - 1) {
+      setCurrentQIndex(prev => prev + 1);
+    } else {
+      processResults(false);
+    }
+  };
+
+  const processResults = (emergencyTriggered) => {
+    setStep('analyzing');
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    
+    setTimeout(() => {
+      if (emergencyTriggered) {
+        setFinalDiagnosis({ level: 'EMERGENCY', color: COLORS.alert, icon: 'alert-circle', name: 'Critical Risk Detected', desc: 'Seek immediate emergency medical care or call your local emergency number. Do not wait.', title: 'Emergency Care Required' });
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      } else {
+        // Find highest scoring illness
+        let highestIllness = 'Unknown';
+        let maxScore = 0; // Must beat 0 to trigger
+
+        // Need to use the latest state, so we calculate it from the running score object
+        setScores(currentScores => {
+          Object.keys(currentScores).forEach(key => {
+            if (currentScores[key] > maxScore) {
+              maxScore = currentScores[key];
+              highestIllness = key;
+            }
+          });
+          
+          const resultProfile = ILLNESS_PROFILES[highestIllness];
+          setFinalDiagnosis({
+            ...resultProfile,
+            title: resultProfile.level === 'DOCTOR' ? 'Medical Attention Advised' : 'Home Recovery Suggested'
+          });
+          
+          if (resultProfile.level === 'DOCTOR') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          else Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          
+          return currentScores;
+        });
+      }
+      setStep('result');
+    }, 2500);
+  };
+
+  return (
+    <View style={styles.container}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        
+        {/* --- INTRO SCREEN --- */}
+        {step === 'intro' && (
+          <Animated.View entering={SlideInDown.springify()} style={styles.centerContainer}>
+            <View style={styles.botIconWrapper}>
+               <MaterialCommunityIcons name="robot-outline" size={64} color={COLORS.primary} />
+            </View>
+            <Text style={styles.headerTitle}>AI Medical Assistant</Text>
+            <Text style={styles.subGreeting}>I'll ask you a few simple questions to understand how you're feeling and cross-reference a database of common conditions.</Text>
+            
+            <TouchableOpacity style={styles.primaryBtn} onPress={startTriage}>
+              <Text style={styles.primaryBtnText}>Start Triage</Text>
+              <Feather name="arrow-right" size={20} color={COLORS.background} style={{marginLeft: 8}} />
+            </TouchableOpacity>
+          </Animated.View>
+        )}
+
+        {/* --- QUESTION SCREEN --- */}
+        {step === 'questions' && (
+          <Animated.View key={currentQIndex} entering={FadeInRight.duration(300)} exiting={FadeOutLeft.duration(300)} style={styles.questionContainer}>
+            <View style={styles.progressRow}>
+              <Text style={styles.progressText}>Question {currentQIndex + 1} of {QUESTIONS.length}</Text>
+              <View style={styles.progressBarBg}>
+                <View style={[styles.progressBarFill, { width: `${((currentQIndex + 1) / QUESTIONS.length) * 100}%` }]} />
+              </View>
+            </View>
+
+            <View style={[styles.questionCard, QUESTIONS[currentQIndex].isCritical && {borderColor: COLORS.alert, borderWidth: 2}]}>
+              {QUESTIONS[currentQIndex].isCritical && <Ionicons name="warning" size={24} color={COLORS.alert} style={{position: 'absolute', top: 16}} />}
+              <Text style={styles.questionText}>{QUESTIONS[currentQIndex].text}</Text>
+            </View>
+
+            <View style={styles.optionsContainer}>
+              {OPTIONS.map((opt, i) => (
+                <TouchableOpacity key={i} style={styles.optionBtn} onPress={() => handleAnswer(opt)}>
+                  <Text style={styles.optionBtnText}>{opt.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </Animated.View>
+        )}
+
+        {/* --- ANALYZING SCREEN --- */}
+        {step === 'analyzing' && (
+          <Animated.View entering={FadeIn} style={styles.centerContainer}>
+            <View style={styles.analyzingWrapper}>
+              <PulseRing />
+              <MaterialCommunityIcons name="brain" size={64} color={COLORS.primary} />
+            </View>
+            <Text style={[styles.headerTitle, {marginTop: 32}]}>Analyzing Matrices...</Text>
+            <Text style={styles.subGreeting}>Matching your symptoms against thousands of clinical profiles.</Text>
+          </Animated.View>
+        )}
+
+        {/* --- RESULT SCREEN --- */}
+        {step === 'result' && finalDiagnosis && (
+          <Animated.View entering={SlideInDown.springify()} style={styles.resultContainer}>
+            
+            <View style={[styles.resultBadge, { backgroundColor: finalDiagnosis.color + '15', borderColor: finalDiagnosis.color }]}>
+              <View style={[styles.iconWrapper, {backgroundColor: finalDiagnosis.color + '30'}]}>
+                <MaterialCommunityIcons name={finalDiagnosis.icon} size={36} color={finalDiagnosis.color} />
+              </View>
+              <Text style={styles.resultPreTitle}>{finalDiagnosis.title}</Text>
+              <Text style={[styles.resultTitle, { color: finalDiagnosis.color }]}>{finalDiagnosis.name}</Text>
+              <Text style={styles.resultDesc}>{finalDiagnosis.desc}</Text>
+            </View>
+
+            {/* Social Privacy Toggle */}
+            <View style={styles.socialToggleCard}>
+              <View style={styles.socialToggleInfo}>
+                <Feather name="users" size={20} color={COLORS.text} />
+                <View style={{marginLeft: 12, flex: 1}}>
+                  <Text style={styles.socialToggleTitle}>Share Status with Friends</Text>
+                  <Text style={styles.socialToggleDesc}>Let your circle know you're unwell so they can check in.</Text>
+                </View>
+              </View>
+              <Switch 
+                value={shareToFriends} 
+                onValueChange={(val) => { Haptics.selectionAsync(); setShareToFriends(val); }} 
+                trackColor={{ false: COLORS.surfaceLight, true: COLORS.primary }}
+                thumbColor={COLORS.text}
+              />
+            </View>
+
+            {/* Action Buttons */}
+            {finalDiagnosis.level === 'EMERGENCY' ? (
+              <TouchableOpacity style={[styles.primaryBtn, {backgroundColor: COLORS.alert, marginTop: 24}]} onPress={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy)}>
+                <Ionicons name="call" size={20} color={COLORS.text} style={{marginRight: 8}} />
+                <Text style={[styles.primaryBtnText, {color: COLORS.text}]}>Call Emergency Services</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={[styles.secondaryBtn, {marginTop: 24}]} onPress={() => setStep('intro')}>
+                <Text style={styles.secondaryBtnText}>Done</Text>
+              </TouchableOpacity>
+            )}
+
+            {/* Medical Disclaimer */}
+            <Text style={styles.disclaimerText}>
+              ⚠️ Aura AI is an estimation tool designed for informational purposes, not a substitute for professional medical diagnosis. If you feel unsafe, contact a doctor immediately.
+            </Text>
+
+          </Animated.View>
+        )}
+
+        <View style={{height: 120}} />
+      </ScrollView>
+    </View>
+  );
+}
+
+// --- 💅 STYLESHEET ---
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  scrollContent: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 60 },
+  
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', marginTop: 60 },
+  botIconWrapper: { width: 120, height: 120, borderRadius: 60, backgroundColor: 'rgba(0, 255, 163, 0.1)', justifyContent: 'center', alignItems: 'center', marginBottom: 24, borderWidth: 1, borderColor: 'rgba(0, 255, 163, 0.3)' },
+  
+  headerTitle: { fontSize: 28, fontWeight: '800', color: COLORS.text, textAlign: 'center', marginBottom: 12 },
+  subGreeting: { fontSize: 16, color: COLORS.textMuted, textAlign: 'center', lineHeight: 24, paddingHorizontal: 20 },
+  
+  primaryBtn: { flexDirection: 'row', backgroundColor: COLORS.primary, paddingVertical: 18, paddingHorizontal: 32, borderRadius: 100, alignItems: 'center', justifyContent: 'center', marginTop: 32 },
+  primaryBtnText: { color: COLORS.background, fontSize: 16, fontWeight: '800' },
+  secondaryBtn: { paddingVertical: 18, paddingHorizontal: 32, borderRadius: 100, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.surfaceLight },
+  secondaryBtnText: { color: COLORS.text, fontSize: 16, fontWeight: '700' },
+
+  questionContainer: { flex: 1, paddingTop: 20 },
+  progressRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
+  progressText: { color: COLORS.textMuted, fontSize: 14, fontWeight: '600' },
+  progressBarBg: { flex: 1, height: 6, backgroundColor: COLORS.surfaceLight, borderRadius: 3, marginLeft: 16, overflow: 'hidden' },
+  progressBarFill: { height: '100%', backgroundColor: COLORS.primary, borderRadius: 3 },
+  
+  questionCard: { backgroundColor: COLORS.surface, padding: 32, borderRadius: 24, minHeight: 180, justifyContent: 'center', alignItems: 'center', marginBottom: 32, borderWidth: 1, borderColor: COLORS.surfaceLight },
+  questionText: { color: COLORS.text, fontSize: 20, fontWeight: '700', textAlign: 'center', lineHeight: 30 },
+  
+  optionsContainer: { gap: 12 },
+  optionBtn: { backgroundColor: COLORS.surface, paddingVertical: 18, borderRadius: 16, alignItems: 'center', borderWidth: 1, borderColor: COLORS.surfaceLight },
+  optionBtnText: { color: COLORS.text, fontSize: 16, fontWeight: '600' },
+
+  analyzingWrapper: { width: 120, height: 120, justifyContent: 'center', alignItems: 'center' },
+  pulseRing: { position: 'absolute', width: 120, height: 120, borderRadius: 60, backgroundColor: COLORS.primary },
+
+  resultContainer: { flex: 1, paddingTop: 10 },
+  resultBadge: { padding: 32, borderRadius: 24, alignItems: 'center', borderWidth: 1, marginBottom: 24 },
+  iconWrapper: { width: 72, height: 72, borderRadius: 36, justifyContent: 'center', alignItems: 'center', marginBottom: 16 },
+  resultPreTitle: { color: COLORS.textMuted, fontSize: 14, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
+  resultTitle: { fontSize: 28, fontWeight: '800', marginTop: 4, marginBottom: 16, textAlign: 'center' },
+  resultDesc: { color: COLORS.text, fontSize: 15, textAlign: 'center', lineHeight: 24, fontWeight: '500' },
+
+  socialToggleCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: COLORS.surface, padding: 20, borderRadius: 20, borderWidth: 1, borderColor: COLORS.surfaceLight },
+  socialToggleInfo: { flexDirection: 'row', alignItems: 'center', flex: 1, paddingRight: 16 },
+  socialToggleTitle: { color: COLORS.text, fontSize: 16, fontWeight: '700', marginBottom: 4 },
+  socialToggleDesc: { color: COLORS.textMuted, fontSize: 13, lineHeight: 18 },
+
+  disclaimerText: { color: COLORS.textMuted, fontSize: 12, textAlign: 'center', marginTop: 32, lineHeight: 18, paddingHorizontal: 16, opacity: 0.8 }
+});
